@@ -2,7 +2,9 @@
 
 Source: Kaggle Olist dataset, 9 CSVs in `raw_data/` (all files modified 2021-10-01).
 Produced by `profiling.ipynb` (read-only on `raw_data/`, re-runnable). Numbers below are **facts** from the run on 2026-11-26 unless marked otherwise.
-Not yet filled: section 8 of the notebook (city name variants, rows per zip) failed on that run; fixed, re-run to complete §6 Q5.
+Section 8 (city name variants) failed on that first run because of a pyarrow issue. I fixed it and re-ran it on 2026-11-27; the counts are in §6 Q5.
+
+Source system context (what Kaggle says about the data, plus their schema diagram) is in `dataset_overview.ipynb`. Where this file says something the data card doesn't, it comes from my own profiling.
 
 ## 1. Inventory
 
@@ -30,7 +32,7 @@ Not yet filled: section 8 of the notebook (city name variants, rows per zip) fai
 | orders | order | order_id | yes | `customer_id` is also unique in orders (1:1) |
 | products | product | product_id | yes | |
 | sellers | seller | seller_id | yes | |
-| category_translation | category | product_category_name | yes | |
+| category_translation | category | product_category_name | yes | `product_category_name_english` is also unique (71 = 71), so it's a 1:1 mapping (checked 2026-11-27) |
 
 No blank values in any key column.
 
@@ -85,7 +87,7 @@ Volume is thin before 2017-01 and after 2018-08. Replay window 2017-09-01..2017-
 | Q2 | All timestamps arrive as text | bronze: explicit format cast -> `TYPE_CAST_FAILED` |
 | Q3 | Mixed quoting (some ids quoted, some not) | real CSV parser, quote `"` |
 | Q4 | reviews: line breaks inside quoted comments, CRLF | Spark CSV `multiLine=true` for reviews; count parsed records, never lines. verify: Glue job reads 99,224 rows |
-| Q5 | Same city with/without accents (`são paulo` / `sao paulo`); 26.18% exact dup rows in geolocation; up to 1,146 rows per zip | silver: normalise text; one row per zip (Day 12). Variant counts: TBD after re-run |
+| Q5 | Same city with/without accents (`são paulo` / `sao paulo`); 26.18% exact dup rows in geolocation; up to 1,146 rows per zip | silver: normalise text (trim, lowercase, strip accents); one row per zip (Day 12). Names with variants after normalising: customer_city 0 (4,119 → 4,119), seller_city 4 (611 → 606), geolocation_city 2,037 (8,011 → 5,965). City and state come from customers and sellers; geolocation is used only for coordinates |
 | Q6 | category_translation has a UTF-8 BOM | pandas strips it; verify: header in Spark is `product_category_name`, not `﻿product_category_name` |
 | Q7 | products: integer columns with blanks become float64 in pandas; names misspelled at source (`_lenght`) | bronze: nullable int; keep or rename in contract (Day 4) |
 | Q8 | 42 geolocation points outside Brazil (lat up to 45, lng up to 121) | silver `BUSINESS_RULE_LAT_LNG_IN_BRAZIL` |
@@ -124,4 +126,4 @@ Payment types: credit_card 76,795 · boleto 19,784 · voucher 5,775 · debit_car
 2. **reviews grain = review_id + order_id.** Don't dedupe on review_id alone, or 814 legitimate rows land in `DUPLICATE`.
 3. **Geolocation one-row-per-zip** removes 981,148 rows, of which only 261,831 are exact copies. The other 719,317 need their own reason code (e.g. `BUSINESS_RULE_ONE_ROW_PER_ZIP`) or the bronze → silver count won't balance.
 4. **Hard vs warn rules:** only rules with near-zero violations quarantine; the rest go to Glue DQ as warnings (table §7). Recommendation, decide on Day 4.
-5. 775 orders without items still belong in `fct_order_fulfillment`; inner joins to items would lose them.
+5. 775 orders without items still belong in `fact_order_delivery`; inner joins to items would lose them.

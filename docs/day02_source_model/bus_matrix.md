@@ -2,7 +2,7 @@
 
 ![Bus matrix](bus_matrix.png)
 
-The rows are business processes (events), and the columns are conformed dimensions. The `dim_date` cells list the date roles each fact uses.
+Each row is a business process (an event), and each column is a conformed dimension, meaning one dimension table shared by every fact that uses it. The `dim_date` cells list the date roles each fact uses. A tick means the fact has exactly one value of that dimension per row.
 
 | Business process (event) | Fact table | Grain (one row per…) | dim_date (roles) | dim_customer | dim_product | dim_seller |
 |---|---|---|---|---|---|---|
@@ -17,4 +17,4 @@ The rows are business processes (events), and the columns are conformed dimensio
 - **Payments date:** the source has no payment timestamp, so the only date role is order purchase.
 - **Blank product and seller cells:** these facts are at order grain or coarser, and one order can have several products and sellers. Adding those dims would fan out the rows.
 - **fact_order_delivery:** keeps all 99,441 orders, including the 775 with no items.
-- **Left for Day 3:** degenerate dims (`order_id`), `payment_type`, `order_status` and the measures.
+- **Done on Day 3:** degenerate dims (`order_id`), `payment_type`, `order_status` and the measures are in `../day03_gold_model/`. Day 3 also added `dim_time`.
