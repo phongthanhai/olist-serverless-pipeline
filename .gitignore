@@ -1,0 +1,21 @@
+# Olist CSVs: download from Kaggle, never commit
+data/
+raw_data/
+profiling_output/
+*.csv
+
+# Python / notebooks
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Secrets and OS files
+.env
+.DS_Store
