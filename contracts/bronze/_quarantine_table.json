@@ -1,0 +1,19 @@
+{
+  "contract_version": 1,
+  "description": "Schema of the quarantine table. One table per layer: bronze.quarantine and silver.quarantine. One row per rejected input row (not one per failed rule), so row counts reconcile.",
+  "tables": ["bronze.quarantine", "silver.quarantine"],
+  "partition_spec": ["identity(source_table)", "identity(_batch_id)"],
+  "idempotency": "A job re-run for a batch overwrites its own (source_table, _batch_id) partition, so the batch's quarantine rows are replaced, never appended twice.",
+  "columns": [
+    {"name": "source_table", "type": "string", "nullable": false, "rule": "Contract table name, e.g. orders."},
+    {"name": "_batch_id", "type": "string", "nullable": false, "rule": "See _audit_columns.json."},
+    {"name": "_source_file", "type": "string", "nullable": false, "rule": "See _audit_columns.json."},
+    {"name": "_source_row_num", "type": "bigint", "nullable": false, "rule": "See _audit_columns.json."},
+    {"name": "_ingested_at", "type": "timestamp", "nullable": false, "rule": "See _audit_columns.json."},
+    {"name": "raw_record", "type": "string", "nullable": false, "rule": "Bronze: the record exactly as read, as a JSON object of source column name to raw text; for a record Spark could not split into columns, the corrupt record text. Silver: the bronze row as JSON. Enough to replay the row after a fix."},
+    {"name": "reason_codes", "type": "array<string>", "nullable": false, "rule": "Every code the row failed, quarantine and warn severity, sorted. Never empty. Codes come from reason_codes.json."},
+    {"name": "reason_detail", "type": "string", "nullable": true, "rule": "Human-readable, one entry per code separated by '; ', e.g. \"CAST_FAILURE_price: '12,50' is not decimal(10,2)\"."},
+    {"name": "layer", "type": "string", "nullable": false, "accepted_values": ["bronze", "silver"]},
+    {"name": "quarantined_at", "type": "timestamp", "nullable": false, "rule": "UTC time of the job run that quarantined the row."}
+  ]
+}

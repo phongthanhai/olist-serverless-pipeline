@@ -1,0 +1,58 @@
+{
+  "contract_version": 1,
+  "table": "sellers",
+  "source_file": "olist_sellers_dataset.csv",
+  "raw_path": "raw/sellers/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.sellers",
+  "grain": "one seller",
+  "primary_key": [
+    "seller_id"
+  ],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": false
+  },
+  "columns": [
+    {
+      "source_name": "seller_id",
+      "name": "seller_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "seller_zip_code_prefix",
+      "name": "seller_zip_code_prefix",
+      "type": "string",
+      "nullable": true,
+      "description": "String: keeps leading zeros."
+    },
+    {
+      "source_name": "seller_city",
+      "name": "seller_city",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "seller_state",
+      "name": "seller_state",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "_effective_ts",
+      "name": "_effective_ts",
+      "type": "timestamp",
+      "nullable": true,
+      "cast_format": "yyyy-MM-dd HH:mm:ss",
+      "origin": "simulator",
+      "description": "When this version became true. Written by the simulator; blank on the initial load (silver reads blank as 1900-01-01). Not an Olist column."
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "contract_version": 1,
+  "table": "customers",
+  "source_file": "olist_customers_dataset.csv",
+  "raw_path": "raw/customers/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.customers",
+  "grain": "one customer record per order (customer_id is 1:1 with orders; the person is customer_unique_id)",
+  "primary_key": [
+    "customer_id"
+  ],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": false
+  },
+  "columns": [
+    {
+      "source_name": "customer_id",
+      "name": "customer_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "customer_unique_id",
+      "name": "customer_unique_id",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "customer_zip_code_prefix",
+      "name": "customer_zip_code_prefix",
+      "type": "string",
+      "nullable": true,
+      "description": "String: keeps leading zeros."
+    },
+    {
+      "source_name": "customer_city",
+      "name": "customer_city",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "customer_state",
+      "name": "customer_state",
+      "type": "string",
+      "nullable": true
+    }
+  ]
+}

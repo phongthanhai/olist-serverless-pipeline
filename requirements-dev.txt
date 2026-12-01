@@ -1,0 +1,5 @@
+# Local tests only (pytest tests/). Glue provides its own Spark at runtime.
+pyspark==3.5.4
+pytest==9.2.0
+sqlglot==30.35.0
+duckdb==1.4.3   # 2.x needs Python 3.11+; my venv is 3.10

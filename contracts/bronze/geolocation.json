@@ -1,0 +1,53 @@
+{
+  "contract_version": 1,
+  "table": "geolocation",
+  "source_file": "olist_geolocation_dataset.csv",
+  "raw_path": "raw/geolocation/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.geolocation",
+  "grain": "observed zip/coordinate sample; no business key (technical key: _source_file + _source_row_num)",
+  "primary_key": [],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": false
+  },
+  "columns": [
+    {
+      "source_name": "geolocation_zip_code_prefix",
+      "name": "geolocation_zip_code_prefix",
+      "type": "string",
+      "nullable": true,
+      "description": "String: keeps leading zeros."
+    },
+    {
+      "source_name": "geolocation_lat",
+      "name": "geolocation_lat",
+      "type": "double",
+      "nullable": true
+    },
+    {
+      "source_name": "geolocation_lng",
+      "name": "geolocation_lng",
+      "type": "double",
+      "nullable": true
+    },
+    {
+      "source_name": "geolocation_city",
+      "name": "geolocation_city",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "geolocation_state",
+      "name": "geolocation_state",
+      "type": "string",
+      "nullable": true
+    }
+  ]
+}

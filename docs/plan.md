@@ -34,8 +34,8 @@ Duplicates and stale updates aren't deleted either. They go to quarantine with a
 ### Standard columns
 
 - Audit columns (all layers): `_batch_id`, `_source_file`, `_source_row_num`, `_ingested_at`. (The first version also had `_record_hash`; I dropped it on Day 4.)
-- Quarantine tables: the audit columns, plus `raw_record` (the original row as text), `reason_code`, `reason_detail`, `layer`, `quarantined_at`.
-- Reason codes in the first version: `SCHEMA_MISMATCH`, `TYPE_CAST_FAILED`, `NULL_PRIMARY_KEY`, `DUPLICATE`, `STALE_UPDATE`, `BUSINESS_RULE_<name>`, `ORPHAN_REFERENCE` (logged only; the row continues with an inferred key). The final catalogue, with quarantine vs warn severity, will live in `contracts/` from Day 4.
+- Quarantine tables (one per layer, `bronze.quarantine` and `silver.quarantine`): `source_table`, the audit columns, plus `raw_record` (the original row as text), `reason_codes` (every code the row failed), `reason_detail`, `layer`, `quarantined_at`. Silver valid rows carry their warnings in `_warn_codes`.
+- Reason codes: the catalogue, with quarantine vs warn severity, is [`contracts/reason_codes.json`](../contracts/reason_codes.json). The first version's names were renamed on Day 4 (see the table at the end).
 
 ### Decisions I don't want to keep reopening
 
@@ -69,11 +69,12 @@ By Day 7 I want a written design and a bronze layer that never loses a row.
 - **What I want to learn:** SCD2 windows, point-in-time lookups, and how to keep facts when a dim row is missing.
 - **Where it is:** [day03_gold_model/](day03_gold_model/)
 
-### Day 4: write the layer contract (in progress)
+### Day 4: write the layer contract (done)
 - **Why:** so every job and test reads the same schemas and rules instead of me retyping them.
 - **Tasks:** bronze schemas as JSON per table; reason-code catalogue (quarantine vs warn); silver business rules; reconciliation (per-batch row-count log table); repo layout.
 - **Done when:** `contracts/` folder with schemas and rules.
 - **What I want to learn:** where audit columns come from and how they keep re-runs idempotent; what makes a record stale.
+- **Where it is:** [../contracts/](../contracts/), notes in [day04_contracts/](day04_contracts/)
 
 ### Day 5: AWS foundation
 - **Why:** everything after this needs buckets, roles and databases.
@@ -116,9 +117,9 @@ By Day 14 data should arrive on a schedule with realistic mess, and silver shoul
 - **Done when:** 10 days in bronze and reconciliation passes per batch.
 
 ### Day 12: silver v1
-- **Tasks:** trim and normalise strings; normalise city names; translate categories; geolocation one row per zip prefix; exact duplicates → quarantine `DUPLICATE`.
+- **Tasks:** trim and normalise strings; normalise city names; translate categories; geolocation zip lookup (`silver.geolocation_zip`); exact duplicates → quarantine `DUPLICATE_KEY`.
 - **Done when:** silver tables exist and duplicates are in quarantine, not dropped.
-- **Open question to settle by then:** the reason code for the 719,317 geolocation rows that aren't exact duplicates but get collapsed per zip.
+- **Settled on Day 4:** silver keeps the 719,317 geolocation rows that aren't exact copies; the one-row-per-zip lookup is a separate aggregate (`silver.geolocation_zip`), so they need no reason code.
 
 ### Day 13: silver v2
 - **Tasks:** business rules (price > 0, freight ≥ 0, delivered ≥ purchase, valid status values, review score 1–5) → `BUSINESS_RULE_*`; upsert with Iceberg MERGE on natural key + version timestamp; an incoming update older than the stored row → stale-update quarantine.
@@ -207,7 +208,7 @@ Each test has a fixed input and an expected end state, and only an exact match p
 | R2 | Reconciliation | Count per batch, bronze → silver | bronze_valid = silver_accepted + silver_quarantine |
 | R3 | Reconciliation | Fact rows silver → gold | Equal counts; no fact dropped for a missing dim |
 | R4 | Reconciliation | Sum of price, freight, payment value | Raw (valid) = gold, to the cent |
-| R5 | Reconciliation | Every quarantine row | Has a non-null reason_code and raw_record |
+| R5 | Reconciliation | Every quarantine row | Has a non-empty `reason_codes` and `raw_record` |
 | I1 | Idempotency | Re-run the same batch through all layers | Row counts and table checksums unchanged |
 | I2 | Idempotency | Simulator re-invoked for the same day | Same batch_id, file overwritten, no duplicate data |
 | I3 | Idempotency | Re-run the SCD2 load with no source change | No new versions created |
@@ -218,7 +219,7 @@ Each test has a fixed input and an expected end state, and only an exact match p
 | S2 | SCD1 | Product weight corrected | Overwritten in place, no new version |
 | U1 | Upsert | Order status update arrives | Silver row updated, not duplicated |
 | U2 | Stale record | Older status arrives after a newer one | Current row unchanged; incoming row → stale quarantine |
-| D1 | Duplicate | File resent | Copies → DUPLICATE quarantine; counts balance |
+| D1 | Duplicate | File resent | Copies → `DUPLICATE_KEY` quarantine; counts balance |
 | Q1 | Schema | Extra or missing column, bad date, text in a number column | Row → bronze quarantine with the matching reason code |
 | F1 | Failure | Job killed mid-run, then re-run | Final state same as a clean run |
 | F2 | Backfill | 5-day gap replayed | Same result as processing those days on time |
@@ -232,5 +233,9 @@ Each test has a fixed input and an expected end state, and only an exact match p
 | Payment type | optional dim_payment_type | text column on the fact | No extra attributes to put in a dim yet (Day 3) |
 | Audit columns | included `_record_hash` | dropped | Decided on Day 4 |
 | Reconciliation at gold | by `batch_id` on the row | per-batch row-count log table in `audit` | batch_id on a row only shows the last batch that wrote it (Day 4) |
+| Reason code names | `TYPE_CAST_FAILED`, `NULL_PRIMARY_KEY`, `DUPLICATE`, `STALE_UPDATE` | `CAST_FAILURE_<column>`, `NULL_PK`, `DUPLICATE_KEY`, `STALE_RECORD`, plus `KEY_CONFLICT` | One code per failing column; Day 1 profiling.md keeps the old names as a record (Day 4) |
+| Reason codes per row | one `reason_code` | `reason_codes` array with every failing code, severity quarantine or warn | A row failing several rules shouldn't hide the others (Day 4) |
+| Geolocation one row per zip | dedup in silver | separate aggregate table | Collapsing would drop 719,317 non-duplicate rows (Day 4) |
+| SCD version for sellers and products | not defined | simulator column `_effective_ts` | Olist has no change timestamp (Day 4) |
 
 The plan file I started from also had my review assistant's instructions. They're in [review_assistant_setup.md](review_assistant_setup.md).

@@ -1,0 +1,68 @@
+{
+  "contract_version": 1,
+  "table": "order_items",
+  "source_file": "olist_order_items_dataset.csv",
+  "raw_path": "raw/order_items/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.order_items",
+  "grain": "one order line (one unit; no quantity column)",
+  "primary_key": [
+    "order_id",
+    "order_item_id"
+  ],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": false
+  },
+  "columns": [
+    {
+      "source_name": "order_id",
+      "name": "order_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "order_item_id",
+      "name": "order_item_id",
+      "type": "int",
+      "nullable": false
+    },
+    {
+      "source_name": "product_id",
+      "name": "product_id",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "seller_id",
+      "name": "seller_id",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "shipping_limit_date",
+      "name": "shipping_limit_date",
+      "type": "timestamp",
+      "nullable": true,
+      "cast_format": "yyyy-MM-dd HH:mm:ss"
+    },
+    {
+      "source_name": "price",
+      "name": "price",
+      "type": "decimal(10,2)",
+      "nullable": true
+    },
+    {
+      "source_name": "freight_value",
+      "name": "freight_value",
+      "type": "decimal(10,2)",
+      "nullable": true
+    }
+  ]
+}

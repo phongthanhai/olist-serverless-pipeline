@@ -1,0 +1,69 @@
+{
+  "contract_version": 1,
+  "table": "reviews",
+  "source_file": "olist_order_reviews_dataset.csv",
+  "raw_path": "raw/reviews/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.reviews",
+  "grain": "one review per order (789 review_ids repeat across orders)",
+  "primary_key": [
+    "review_id",
+    "order_id"
+  ],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": true
+  },
+  "columns": [
+    {
+      "source_name": "review_id",
+      "name": "review_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "order_id",
+      "name": "order_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "review_score",
+      "name": "review_score",
+      "type": "int",
+      "nullable": true
+    },
+    {
+      "source_name": "review_comment_title",
+      "name": "review_comment_title",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "review_comment_message",
+      "name": "review_comment_message",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "review_creation_date",
+      "name": "review_creation_date",
+      "type": "timestamp",
+      "nullable": true,
+      "cast_format": "yyyy-MM-dd HH:mm:ss"
+    },
+    {
+      "source_name": "review_answer_timestamp",
+      "name": "review_answer_timestamp",
+      "type": "timestamp",
+      "nullable": true,
+      "cast_format": "yyyy-MM-dd HH:mm:ss"
+    }
+  ]
+}

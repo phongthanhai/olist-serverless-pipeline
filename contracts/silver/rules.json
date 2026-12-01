@@ -1,0 +1,369 @@
+{
+  "contract_version": 1,
+  "description": "Silver rules per table. Bronze checked each row's structure and types; silver checks values, business rules and how rows relate to each other (duplicates, versions, orphans), then MERGEs into one current row per key.",
+  "conventions": {
+    "assert": "Spark SQL boolean over the cleaned row that must hold. A row violates the rule when NOT coalesce(<assert>, true): a rule whose inputs are NULL passes, because a blank milestone means 'not happened yet'. Required values are enforced by accepted_values (allow_null) or by NULL_PK in bronze.",
+    "content": "Two rows have the same content when all contract columns (audit columns and _warn_codes excluded) are equal after cleaning. Computed inside the job; not stored as a column.",
+    "version": "Expression that orders versions of the same key. Higher wins. 'immutable' means the source never updates the row, so a second row with the same key is a duplicate or a conflict, never an update.",
+    "processing_order": [
+      "1. clean: apply the cleaning steps",
+      "2. row rules: accepted_values and rules; collect every failing code",
+      "3. orphans: ORPHAN_REFERENCE (warn) against the parent silver table plus parent rows in the same batch",
+      "4. keys: among rows with no quarantine code, compare with the same batch and with silver: DUPLICATE_KEY, KEY_CONFLICT, STALE_RECORD",
+      "5. split: any quarantine-severity code -> silver.quarantine with all codes; otherwise MERGE into the silver table with _warn_codes",
+      "6. log counts to audit.batch_row_counts"
+    ],
+    "idempotency": "Re-running a batch overwrites its quarantine partition (source_table, _batch_id), and the MERGE on the dedup key finds the batch's own rows already stored with the same content and version, so it changes nothing. Key checks compare only against stored rows from earlier batches (_batch_id lower than the batch being processed), so a re-run never quarantines its own rows as DUPLICATE_KEY and a late batch is judged the same way every time. Still open: if a later batch has already replaced a key's row in silver, re-running the older batch cannot see the version it originally replaced. That needs version history in silver (decide by Day 13).",
+    "orphans": "NULL is not an orphan: a blank reference becomes the -1 Unknown member in gold. Orphan checks only produce warnings."
+  },
+  "cleaning": {
+    "all_string_columns": "trim; empty string -> NULL",
+    "city_columns": "lower-case and strip accents (customer_city, seller_city, geolocation_city)",
+    "state_columns": "upper-case (customer_state, seller_state, geolocation_state)",
+    "zip_columns": "unchanged string; leading zeros kept",
+    "category_columns": "lower-case (product_category_name, product_category_name_english)"
+  },
+  "tables": {
+    "customers": {
+      "silver_table": "silver.customers",
+      "dedup_key": [
+        "customer_id"
+      ],
+      "version": "immutable",
+      "partition_spec": [],
+      "accepted_values": [],
+      "rules": [],
+      "orphans": [
+        {
+          "column": "customer_zip_code_prefix",
+          "parent": "geolocation",
+          "parent_column": "geolocation_zip_code_prefix"
+        }
+      ]
+    },
+    "geolocation": {
+      "silver_table": "silver.geolocation",
+      "dedup_key": [
+        "geolocation_zip_code_prefix",
+        "geolocation_lat",
+        "geolocation_lng",
+        "geolocation_city",
+        "geolocation_state"
+      ],
+      "version": "immutable",
+      "partition_spec": [],
+      "accepted_values": [],
+      "rules": [
+        {
+          "code": "BUSINESS_RULE_LAT_LNG_IN_BRAZIL",
+          "columns": [
+            "geolocation_lat",
+            "geolocation_lng"
+          ],
+          "assert": "geolocation_lat BETWEEN -34 AND 5.5 AND geolocation_lng BETWEEN -74 AND -34",
+          "profiled_violations": 42
+        }
+      ],
+      "orphans": [],
+      "derived_tables": [
+        {
+          "name": "silver.geolocation_zip",
+          "grain": "one row per geolocation_zip_code_prefix",
+          "build": "full rebuild from silver.geolocation: avg(geolocation_lat), avg(geolocation_lng), count(*) AS sample_count, grouped by geolocation_zip_code_prefix",
+          "reconciled": false,
+          "why": "An aggregate of silver rows, like a gold summary. It does not consume input rows, so the 719,317 non-identical rows per zip stay in silver.geolocation and need no reason code."
+        }
+      ]
+    },
+    "order_items": {
+      "silver_table": "silver.order_items",
+      "dedup_key": [
+        "order_id",
+        "order_item_id"
+      ],
+      "version": "immutable",
+      "partition_spec": [
+        "month(shipping_limit_date)"
+      ],
+      "accepted_values": [],
+      "rules": [
+        {
+          "code": "BUSINESS_RULE_PRICE_POSITIVE",
+          "columns": [
+            "price"
+          ],
+          "assert": "price > 0",
+          "profiled_violations": 0
+        },
+        {
+          "code": "BUSINESS_RULE_FREIGHT_NON_NEGATIVE",
+          "columns": [
+            "freight_value"
+          ],
+          "assert": "freight_value >= 0",
+          "profiled_violations": 0
+        }
+      ],
+      "orphans": [
+        {
+          "column": "order_id",
+          "parent": "orders",
+          "parent_column": "order_id"
+        },
+        {
+          "column": "product_id",
+          "parent": "products",
+          "parent_column": "product_id"
+        },
+        {
+          "column": "seller_id",
+          "parent": "sellers",
+          "parent_column": "seller_id"
+        }
+      ]
+    },
+    "payments": {
+      "silver_table": "silver.payments",
+      "dedup_key": [
+        "order_id",
+        "payment_sequential"
+      ],
+      "version": "immutable",
+      "partition_spec": [],
+      "accepted_values": [
+        {
+          "code": "ACCEPTED_VALUES_PAYMENT_TYPE",
+          "column": "payment_type",
+          "allow_null": false,
+          "values": [
+            "credit_card",
+            "boleto",
+            "voucher",
+            "debit_card",
+            "not_defined"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "code": "BUSINESS_RULE_PAYMENT_VALUE_NON_NEGATIVE",
+          "columns": [
+            "payment_value"
+          ],
+          "assert": "payment_value >= 0",
+          "profiled_violations": null
+        },
+        {
+          "code": "BUSINESS_RULE_INSTALLMENTS_AT_LEAST_1",
+          "columns": [
+            "payment_installments"
+          ],
+          "assert": "payment_installments >= 1",
+          "profiled_violations": 2
+        },
+        {
+          "code": "BUSINESS_RULE_PAYMENT_VALUE_POSITIVE",
+          "columns": [
+            "payment_value"
+          ],
+          "assert": "payment_value > 0",
+          "profiled_violations": 9
+        }
+      ],
+      "orphans": [
+        {
+          "column": "order_id",
+          "parent": "orders",
+          "parent_column": "order_id"
+        }
+      ]
+    },
+    "reviews": {
+      "silver_table": "silver.reviews",
+      "dedup_key": [
+        "review_id",
+        "order_id"
+      ],
+      "version": "review_answer_timestamp",
+      "partition_spec": [
+        "month(review_creation_date)"
+      ],
+      "accepted_values": [],
+      "rules": [
+        {
+          "code": "BUSINESS_RULE_REVIEW_SCORE_1_TO_5",
+          "columns": [
+            "review_score"
+          ],
+          "assert": "review_score BETWEEN 1 AND 5",
+          "profiled_violations": 0
+        },
+        {
+          "code": "BUSINESS_RULE_DATE_ORDER",
+          "columns": [
+            "review_creation_date",
+            "review_answer_timestamp"
+          ],
+          "assert": "review_answer_timestamp >= review_creation_date",
+          "detail": "review_answer_timestamp < review_creation_date",
+          "profiled_violations": 0
+        }
+      ],
+      "orphans": [
+        {
+          "column": "order_id",
+          "parent": "orders",
+          "parent_column": "order_id"
+        }
+      ]
+    },
+    "orders": {
+      "silver_table": "silver.orders",
+      "dedup_key": [
+        "order_id"
+      ],
+      "version": "greatest(order_purchase_timestamp, order_approved_at, order_delivered_carrier_date, order_delivered_customer_date)",
+      "version_tie_breaker": "CASE order_status WHEN 'created' THEN 1 WHEN 'approved' THEN 2 WHEN 'invoiced' THEN 3 WHEN 'processing' THEN 4 WHEN 'shipped' THEN 5 WHEN 'delivered' THEN 6 WHEN 'unavailable' THEN 7 WHEN 'canceled' THEN 7 END",
+      "version_notes": "greatest() skips NULLs. order_estimated_delivery_date is left out because it is an estimate, not an event. canceled and unavailable carry no timestamp, so the status rank breaks ties; same version and same rank with different content -> KEY_CONFLICT.",
+      "partition_spec": [
+        "month(order_purchase_timestamp)"
+      ],
+      "accepted_values": [
+        {
+          "code": "ACCEPTED_VALUES_ORDER_STATUS",
+          "column": "order_status",
+          "allow_null": false,
+          "values": [
+            "created",
+            "approved",
+            "invoiced",
+            "processing",
+            "shipped",
+            "delivered",
+            "canceled",
+            "unavailable"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "code": "BUSINESS_RULE_DATE_ORDER",
+          "columns": [
+            "order_purchase_timestamp",
+            "order_approved_at"
+          ],
+          "assert": "order_approved_at >= order_purchase_timestamp",
+          "detail": "order_approved_at < order_purchase_timestamp",
+          "profiled_violations": 0
+        },
+        {
+          "code": "BUSINESS_RULE_DATE_ORDER",
+          "columns": [
+            "order_purchase_timestamp",
+            "order_delivered_customer_date"
+          ],
+          "assert": "order_delivered_customer_date >= order_purchase_timestamp",
+          "detail": "order_delivered_customer_date < order_purchase_timestamp",
+          "profiled_violations": 0
+        },
+        {
+          "code": "BUSINESS_RULE_CARRIER_AFTER_APPROVED",
+          "columns": [
+            "order_approved_at",
+            "order_delivered_carrier_date"
+          ],
+          "assert": "order_delivered_carrier_date >= order_approved_at",
+          "profiled_violations": 1359
+        },
+        {
+          "code": "BUSINESS_RULE_DELIVERED_AFTER_CARRIER",
+          "columns": [
+            "order_delivered_carrier_date",
+            "order_delivered_customer_date"
+          ],
+          "assert": "order_delivered_customer_date >= order_delivered_carrier_date",
+          "profiled_violations": 23
+        },
+        {
+          "code": "BUSINESS_RULE_DELIVERED_STATUS_HAS_DATE",
+          "columns": [
+            "order_status",
+            "order_delivered_customer_date"
+          ],
+          "assert": "order_status <> 'delivered' OR order_delivered_customer_date IS NOT NULL",
+          "profiled_violations": 8
+        },
+        {
+          "code": "BUSINESS_RULE_UNDELIVERED_STATUS_NO_DATE",
+          "columns": [
+            "order_status",
+            "order_delivered_customer_date"
+          ],
+          "assert": "order_status = 'delivered' OR order_delivered_customer_date IS NULL",
+          "profiled_violations": 6
+        }
+      ],
+      "orphans": [
+        {
+          "column": "customer_id",
+          "parent": "customers",
+          "parent_column": "customer_id"
+        }
+      ]
+    },
+    "products": {
+      "silver_table": "silver.products",
+      "dedup_key": [
+        "product_id"
+      ],
+      "version": "coalesce(_effective_ts, TIMESTAMP '1900-01-01 00:00:00')",
+      "partition_spec": [],
+      "accepted_values": [],
+      "rules": [
+        {
+          "code": "BUSINESS_RULE_WEIGHT_POSITIVE",
+          "columns": [
+            "product_weight_g"
+          ],
+          "assert": "product_weight_g > 0",
+          "profiled_violations": 4
+        }
+      ],
+      "orphans": [
+        {
+          "column": "product_category_name",
+          "parent": "category_translation",
+          "parent_column": "product_category_name"
+        }
+      ]
+    },
+    "sellers": {
+      "silver_table": "silver.sellers",
+      "dedup_key": [
+        "seller_id"
+      ],
+      "version": "coalesce(_effective_ts, TIMESTAMP '1900-01-01 00:00:00')",
+      "partition_spec": [],
+      "accepted_values": [],
+      "rules": [],
+      "orphans": [
+        {
+          "column": "seller_zip_code_prefix",
+          "parent": "geolocation",
+          "parent_column": "geolocation_zip_code_prefix"
+        }
+      ]
+    },
+    "category_translation": {
+      "silver_table": "silver.category_translation",
+      "dedup_key": [
+        "product_category_name"
+      ],
+      "version": "immutable",
+      "partition_spec": [],
+      "accepted_values": [],
+      "rules": [],
+      "orphans": []
+    }
+  }
+}
