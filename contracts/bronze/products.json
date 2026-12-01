@@ -1,0 +1,89 @@
+{
+  "contract_version": 1,
+  "table": "products",
+  "source_file": "olist_products_dataset.csv",
+  "raw_path": "raw/products/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.products",
+  "grain": "one product",
+  "primary_key": [
+    "product_id"
+  ],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": false
+  },
+  "columns": [
+    {
+      "source_name": "product_id",
+      "name": "product_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "product_category_name",
+      "name": "product_category_name",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "product_name_lenght",
+      "name": "product_name_length",
+      "type": "int",
+      "nullable": true,
+      "description": "Renamed: source misspells 'length'."
+    },
+    {
+      "source_name": "product_description_lenght",
+      "name": "product_description_length",
+      "type": "int",
+      "nullable": true,
+      "description": "Renamed: source misspells 'length'."
+    },
+    {
+      "source_name": "product_photos_qty",
+      "name": "product_photos_qty",
+      "type": "int",
+      "nullable": true
+    },
+    {
+      "source_name": "product_weight_g",
+      "name": "product_weight_g",
+      "type": "int",
+      "nullable": true
+    },
+    {
+      "source_name": "product_length_cm",
+      "name": "product_length_cm",
+      "type": "int",
+      "nullable": true
+    },
+    {
+      "source_name": "product_height_cm",
+      "name": "product_height_cm",
+      "type": "int",
+      "nullable": true
+    },
+    {
+      "source_name": "product_width_cm",
+      "name": "product_width_cm",
+      "type": "int",
+      "nullable": true
+    },
+    {
+      "source_name": "_effective_ts",
+      "name": "_effective_ts",
+      "type": "timestamp",
+      "nullable": true,
+      "cast_format": "yyyy-MM-dd HH:mm:ss",
+      "origin": "simulator",
+      "description": "When this version became true. Written by the simulator; blank on the initial load (silver reads blank as 1900-01-01). Not an Olist column."
+    }
+  ]
+}

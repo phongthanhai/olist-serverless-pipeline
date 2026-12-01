@@ -1,0 +1,46 @@
+{
+  "contract_version": 1,
+  "description": "Technical columns the bronze job adds to every bronze row and every quarantine row. They are copied unchanged into silver and gold. Together, _source_file + _source_row_num identify one raw record exactly.",
+  "columns": [
+    {
+      "name": "_batch_id",
+      "type": "string",
+      "nullable": false,
+      "set_by": "simulator",
+      "rule": "Taken from the raw file name raw/<table>/ingest_date=YYYY-MM-DD/<batch_id>.csv. One batch = one simulated Olist day. Never changed after raw."
+    },
+    {
+      "name": "_source_file",
+      "type": "string",
+      "nullable": false,
+      "set_by": "bronze job",
+      "rule": "Full S3 URI of the raw file the record came from."
+    },
+    {
+      "name": "_source_row_num",
+      "type": "bigint",
+      "nullable": false,
+      "set_by": "bronze job",
+      "rule": "1-based number of the parsed CSV record inside _source_file, header excluded. A record, not a physical line: reviews comments contain line breaks."
+    },
+    {
+      "name": "_ingested_at",
+      "type": "timestamp",
+      "nullable": false,
+      "set_by": "bronze job",
+      "rule": "UTC time the bronze job run started. One value per job run, so a re-run gets a new value but the same rows."
+    }
+  ],
+  "valid_table_extra_columns": {
+    "bronze": [],
+    "silver": [
+      {
+        "name": "_warn_codes",
+        "type": "array<string>",
+        "nullable": false,
+        "rule": "Every warn-severity code the row failed; empty array when none. Rows with any quarantine-severity code never reach a valid table."
+      }
+    ]
+  },
+  "not_audit_columns": "_effective_ts is a column the simulator writes into the raw sellers and products files, so it is declared in those table contracts, not here."
+}

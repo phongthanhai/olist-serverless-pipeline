@@ -1,0 +1,109 @@
+{
+  "contract_version": 1,
+  "table": "audit.batch_row_counts",
+  "description": "One row per (batch, table, layer, metric). Each job writes its own counts at the moment it writes data. Counts are logged, not recomputed from the tables later, because a gold MERGE re-stamps rows with the newest batch.",
+  "merge_key": [
+    "_batch_id",
+    "source_table",
+    "layer",
+    "metric"
+  ],
+  "idempotency": "Jobs MERGE on merge_key (update row_count, job_run_id, recorded_at), so a re-run replaces the batch's counts instead of adding a second set.",
+  "partition_spec": [],
+  "columns": [
+    {
+      "name": "_batch_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "name": "source_table",
+      "type": "string",
+      "nullable": false,
+      "rule": "Contract table name (orders, order_items, ...). Gold rows use the gold table name (fact_order_lines, ...)."
+    },
+    {
+      "name": "layer",
+      "type": "string",
+      "nullable": false,
+      "accepted_values": [
+        "raw",
+        "bronze",
+        "silver",
+        "gold"
+      ]
+    },
+    {
+      "name": "metric",
+      "type": "string",
+      "nullable": false,
+      "rule": "One of the metrics listed below for that layer."
+    },
+    {
+      "name": "row_count",
+      "type": "bigint",
+      "nullable": false
+    },
+    {
+      "name": "job_name",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "name": "job_run_id",
+      "type": "string",
+      "nullable": false,
+      "rule": "Glue JobRunId or Lambda request id, to find the run's logs."
+    },
+    {
+      "name": "recorded_at",
+      "type": "timestamp",
+      "nullable": false
+    }
+  ],
+  "metrics": {
+    "raw": {
+      "rows_written": "Data records the simulator wrote into the raw file (header excluded). Written by the simulator, so bronze is checked against a count it did not produce."
+    },
+    "bronze": {
+      "rows_read": "Records the bronze job parsed from the raw file, corrupt ones included.",
+      "valid_rows": "Rows written to bronze.<table>.",
+      "quarantine_rows": "Rows written to bronze.quarantine for this table."
+    },
+    "silver": {
+      "rows_read": "bronze.<table> rows of this batch the silver job read.",
+      "accepted_rows": "Rows of this batch that passed every quarantine-severity check and were handed to the MERGE, whether or not the MERGE changed the stored row. Counted this way so a re-run (where the MERGE changes nothing) logs the same number. Includes rows with warnings.",
+      "warn_rows": "Accepted rows with a non-empty _warn_codes. Informational, already inside accepted_rows.",
+      "quarantine_rows": "Rows written to silver.quarantine for this table."
+    },
+    "gold": {
+      "rows_read": "Accepted silver rows of this batch the gold job read for this fact.",
+      "rows_merged": "Source rows of this batch the fact MERGE processed (inserted, updated or already identical). A row with an Unknown (-1) or inferred dim key still counts. Same re-run reasoning as silver.accepted_rows."
+    }
+  },
+  "equations": [
+    {
+      "id": "R1",
+      "layer": "bronze",
+      "check": "raw.rows_written = bronze.valid_rows + bronze.quarantine_rows",
+      "also": "raw.rows_written = bronze.rows_read"
+    },
+    {
+      "id": "R2",
+      "layer": "silver",
+      "check": "bronze.valid_rows = silver.accepted_rows + silver.quarantine_rows",
+      "also": "bronze.valid_rows = silver.rows_read"
+    },
+    {
+      "id": "R3",
+      "layer": "gold",
+      "check": "silver.accepted_rows(source) = gold.rows_merged(fact)",
+      "fact_sources": {
+        "fact_order_lines": "order_items",
+        "fact_payment_lines": "payments",
+        "fact_order_delivery": "orders",
+        "fact_order_reviews": "reviews"
+      }
+    }
+  ]
+}

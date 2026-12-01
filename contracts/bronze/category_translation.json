@@ -1,0 +1,37 @@
+{
+  "contract_version": 1,
+  "table": "category_translation",
+  "source_file": "product_category_name_translation.csv",
+  "raw_path": "raw/category_translation/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.category_translation",
+  "grain": "one Portuguese category name (1:1 with the English name)",
+  "primary_key": [
+    "product_category_name"
+  ],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": false,
+    "strip_bom_from_header": true
+  },
+  "columns": [
+    {
+      "source_name": "product_category_name",
+      "name": "product_category_name",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "product_category_name_english",
+      "name": "product_category_name_english",
+      "type": "string",
+      "nullable": true
+    }
+  ]
+}

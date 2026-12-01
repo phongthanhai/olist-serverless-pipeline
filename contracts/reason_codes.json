@@ -1,0 +1,140 @@
+{
+  "contract_version": 1,
+  "description": "Every reason code a job may write. severity=quarantine: the row goes to <layer>.quarantine. severity=warn: the row continues to the valid table and the code is added to _warn_codes. A row records ALL codes it fails; one quarantine-severity code is enough to quarantine it.",
+  "severities": ["quarantine", "warn"],
+  "codes": [
+    {
+      "code": "SCHEMA_MISMATCH",
+      "layer": "bronze",
+      "severity": "quarantine",
+      "meaning": "The file header does not match the contract's source columns (every record of that file is quarantined), or a record cannot be split into the expected number of fields. When this fires, no other bronze check runs on the row."
+    },
+    {
+      "code": "NULL_PK",
+      "layer": "bronze",
+      "severity": "quarantine",
+      "meaning": "A primary-key column is blank after trimming. Not checked on geolocation, which has no primary key."
+    },
+    {
+      "code": "CAST_FAILURE_<column>",
+      "is_pattern": true,
+      "layer": "bronze",
+      "severity": "quarantine",
+      "meaning": "A non-blank value in <column> (contract 'name') does not cast to its contract type and cast_format. Blank text becomes NULL first and is not a cast failure. One code per failing column."
+    },
+    {
+      "code": "DUPLICATE_KEY",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "Another row with the same dedup key and the same content already exists, in this batch or in silver. The first one is kept (lowest _batch_id, _source_file, _source_row_num); the copies are quarantined. For geolocation the dedup key is the whole row (exact copies)."
+    },
+    {
+      "code": "KEY_CONFLICT",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "Same dedup key and same version as an existing row, but different content, so neither can be called newer. The incoming row is quarantined; the stored row is kept."
+    },
+    {
+      "code": "STALE_RECORD",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "The incoming row's version is older than the version already stored in silver for that key. Only the incoming row is quarantined; the stored row is unchanged."
+    },
+    {
+      "code": "ACCEPTED_VALUES_ORDER_STATUS",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "order_status is not one of the accepted values in silver/rules.json."
+    },
+    {
+      "code": "ACCEPTED_VALUES_PAYMENT_TYPE",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "payment_type is not one of the accepted values in silver/rules.json."
+    },
+    {
+      "code": "BUSINESS_RULE_DATE_ORDER",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "A milestone is earlier than the event it must follow (approved, delivered or review answer before its start). reason_detail names the pair."
+    },
+    {
+      "code": "BUSINESS_RULE_PRICE_POSITIVE",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "price <= 0."
+    },
+    {
+      "code": "BUSINESS_RULE_FREIGHT_NON_NEGATIVE",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "freight_value < 0."
+    },
+    {
+      "code": "BUSINESS_RULE_PAYMENT_VALUE_NON_NEGATIVE",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "payment_value < 0."
+    },
+    {
+      "code": "BUSINESS_RULE_INSTALLMENTS_AT_LEAST_1",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "payment_installments < 1."
+    },
+    {
+      "code": "BUSINESS_RULE_REVIEW_SCORE_1_TO_5",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "review_score outside 1..5."
+    },
+    {
+      "code": "BUSINESS_RULE_LAT_LNG_IN_BRAZIL",
+      "layer": "silver",
+      "severity": "quarantine",
+      "meaning": "Geolocation point outside an approximate Brazil bounding box. Quarantine is safe because geolocation is a lookup, not a fact."
+    },
+    {
+      "code": "BUSINESS_RULE_PAYMENT_VALUE_POSITIVE",
+      "layer": "silver",
+      "severity": "warn",
+      "meaning": "payment_value = 0. Probably vouchers, so the row is kept."
+    },
+    {
+      "code": "BUSINESS_RULE_CARRIER_AFTER_APPROVED",
+      "layer": "silver",
+      "severity": "warn",
+      "meaning": "Handed to the carrier before approval. Too common in the source (1.37% of orders) to treat as an error."
+    },
+    {
+      "code": "BUSINESS_RULE_DELIVERED_AFTER_CARRIER",
+      "layer": "silver",
+      "severity": "warn",
+      "meaning": "Delivered to the customer before the carrier received it."
+    },
+    {
+      "code": "BUSINESS_RULE_DELIVERED_STATUS_HAS_DATE",
+      "layer": "silver",
+      "severity": "warn",
+      "meaning": "order_status = delivered but order_delivered_customer_date is blank."
+    },
+    {
+      "code": "BUSINESS_RULE_UNDELIVERED_STATUS_NO_DATE",
+      "layer": "silver",
+      "severity": "warn",
+      "meaning": "order_status is not delivered but order_delivered_customer_date is set."
+    },
+    {
+      "code": "BUSINESS_RULE_WEIGHT_POSITIVE",
+      "layer": "silver",
+      "severity": "warn",
+      "meaning": "product_weight_g = 0 (or below). Quarantining a product would push its order lines onto an inferred member, so it is kept and flagged."
+    },
+    {
+      "code": "ORPHAN_REFERENCE",
+      "layer": "silver",
+      "severity": "warn",
+      "meaning": "A reference column points at a key that is not (yet) in the parent silver table. Never quarantined: an early-arriving fact must reach gold, where it gets an inferred member key (plan Day 18). reason_detail names the column."
+    }
+  ]
+}

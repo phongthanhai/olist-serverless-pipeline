@@ -1,0 +1,55 @@
+{
+  "contract_version": 1,
+  "table": "payments",
+  "source_file": "olist_order_payments_dataset.csv",
+  "raw_path": "raw/payments/ingest_date=YYYY-MM-DD/<batch_id>.csv",
+  "bronze_table": "bronze.payments",
+  "grain": "one payment line of an order",
+  "primary_key": [
+    "order_id",
+    "payment_sequential"
+  ],
+  "partition_spec": [
+    "identity(_batch_id)"
+  ],
+  "read_options": {
+    "header": true,
+    "sep": ",",
+    "quote": "\"",
+    "escape": "\"",
+    "encoding": "UTF-8",
+    "multiLine": false
+  },
+  "columns": [
+    {
+      "source_name": "order_id",
+      "name": "order_id",
+      "type": "string",
+      "nullable": false
+    },
+    {
+      "source_name": "payment_sequential",
+      "name": "payment_sequential",
+      "type": "int",
+      "nullable": false
+    },
+    {
+      "source_name": "payment_type",
+      "name": "payment_type",
+      "type": "string",
+      "nullable": true
+    },
+    {
+      "source_name": "payment_installments",
+      "name": "payment_installments",
+      "type": "int",
+      "nullable": true
+    },
+    {
+      "source_name": "payment_value",
+      "name": "payment_value",
+      "type": "decimal(10,2)",
+      "nullable": true
+    }
+  ]
+}
