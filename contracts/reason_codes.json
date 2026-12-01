@@ -38,7 +38,7 @@
       "code": "STALE_RECORD",
       "layer": "silver",
       "severity": "quarantine",
-      "meaning": "The incoming row's version is older than the version already stored in silver for that key. Only the incoming row is quarantined; the stored row is unchanged."
+      "meaning": "Silver already holds a strictly greater version of the same key from a batch at or before this one in batch order (_batch_id), or the same batch has a greater version of the key. Batch order, not processing time, so re-runs give the same result. Only the incoming row is quarantined; stored rows are unchanged. Full definition: silver/rules.json conventions.stale."
     },
     {
       "code": "ACCEPTED_VALUES_ORDER_STATUS",

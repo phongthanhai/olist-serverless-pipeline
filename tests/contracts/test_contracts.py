@@ -224,7 +224,9 @@ def spark():
 
 
 def empty_df(spark, table):
-    ddl = ", ".join(f"`{c['name']}` {c['type']}" for c in TABLES[table]["columns"])
+    """Empty bronze table: contract columns plus the audit columns (version tie-breakers may use _batch_id)."""
+    cols = TABLES[table]["columns"] + AUDIT["columns"]
+    ddl = ", ".join(f"`{c['name']}` {c['type']}" for c in cols)
     return spark.createDataFrame([], ddl)
 
 
