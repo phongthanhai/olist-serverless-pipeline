@@ -6,14 +6,15 @@ I'm following a 30-day plan at about 2–3 hours a day. The repo is meant to sho
 
 ## Where I am
 
-Day 4 of 30. So far it's design only: I have not created any AWS resources or written pipeline code yet.
+Day 5 of 30. So far it's design and contracts only: I have not created any AWS resources or written pipeline code yet.
 
 | Day | What | Status |
 | --- | --- | --- |
 | 1 | Profile the 9 Olist CSVs | Done |
 | 2 | Source ERD and bus matrix | Done |
 | 3 | Gold model: dims, facts, SCD2, special members | Done (star diagram still to draw) |
-| 4 | Layer contracts and repo layout | In progress |
+| 4 | Layer contracts: schemas, reason codes, silver rules, reconciliation | Done |
+| 5 | AWS foundation with Terraform | Next |
 
 Details are in [docs/progress.md](docs/progress.md), and the full roadmap is in [docs/plan.md](docs/plan.md).
 
@@ -26,6 +27,8 @@ Planned stack: S3, Lambda, EventBridge, Step Functions, Glue (PySpark and Data Q
 ## What's in the repo
 
 ```
+contracts/                schemas and rules every job reads (Day 4)
+tests/contracts/          tests that the contracts are consistent
 docs/
   plan.md                 30-day plan
   progress.md             where I am, what's next, open questions
@@ -33,10 +36,12 @@ docs/
   day01_profiling/        profiling notebook, results, notes
   day02_source_model/     source ERD, bus matrix, notes
   day03_gold_model/       gold model workbook, notes
+  day04_contracts/        notes on the contracts
+requirements-dev.txt      local test dependencies
 .gitignore
 ```
 
-Folders I expect to add later, as each one gets real content: `contracts/` (Day 4), `infra/terraform/` (Day 5), `glue_jobs/`, `simulator/`, `lambdas/`, `step_functions/`, `tests/`, `.github/workflows/`.
+Folders I expect to add later, as each one gets real content: `infra/terraform/` (Day 5), `glue_jobs/`, `simulator/`, `lambdas/`, `step_functions/`, `tests/`, `.github/workflows/`.
 
 ## Data
 

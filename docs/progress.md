@@ -1,6 +1,6 @@
 # Progress — Olist Serverless AWS Pipeline
 
-_Last updated: 2026-11-30_
+_Last updated: 2026-12-01_
 
 ## Done
 ### Day 1 — Profiling ✅
@@ -28,21 +28,29 @@ _Last updated: 2026-11-30_
   - `payment_type` and `order_status` are text columns on the facts; no dim_payment_type (optional in plan).
 - Concepts covered: storage vs compute partitions, small files, shuffle, skew, broadcasting dims.
 
-## In progress — Day 4: Contracts
-### Decided
-- Bronze schemas: one JSON schema file per table, defined per column, as the single source of truth.
-- Audit columns: `_batch_id`, `_source_file`, `_source_row_num`, `_ingested_at` (`_record_hash` from the plan dropped).
-- Reason codes have two severities: quarantine and warn. A row that fails several rules records all failing codes.
-- Reconciliation: a per-batch row-count log table in the `audit` database.
-- IaC: Terraform.
-- Repo: `phongthanhai/olist-serverless-pipeline`, Day 1–3 docs committed.
+### Day 4 — Layer contracts ✅
+- `contracts/`: 9 bronze schemas, audit and quarantine columns, `reason_codes.json`, `silver/rules.json`, `audit/batch_row_counts.json`, `audit/reconciliation.sql`
+- `tests/contracts/`: 66 tests pass locally (JSON consistency, silver rules compiled in PySpark 3.5.4, orders fixture, reconciliation SQL on a DuckDB fixture)
+- `day04_contracts/day4_takeaways.md`
+- Decisions:
+  - Bronze mirrors the source CSVs (from profiling, not the gold workbook); only PK columns non-nullable; blank → NULL before casting; both `_lenght` columns renamed; zips stay strings.
+  - Audit columns: `_batch_id`, `_source_file`, `_source_row_num`, `_ingested_at` (bronze run start). `_record_hash` dropped.
+  - Severity quarantine or warn; a row records all failing codes in `reason_codes`; silver valid rows carry `_warn_codes`. One quarantine table per layer with `source_table`.
+  - Codes renamed: `NULL_PK`, `CAST_FAILURE_<column>`, `DUPLICATE_KEY`, `STALE_RECORD`; new `KEY_CONFLICT`.
+  - Warn: `ORPHAN_REFERENCE`, carrier before approval, weight = 0, payment value = 0, delivered before carrier, status/date mismatches.
+  - Versions: orders = latest milestone timestamp + status rank; reviews = `review_answer_timestamp`; sellers/products = simulator `_effective_ts`; the rest immutable.
+  - Geolocation: no collapse in silver; `silver.geolocation_zip` aggregate instead.
+  - Reconciliation: each job logs counts to `audit.batch_row_counts` (MERGE on batch, table, layer, metric); raw count comes from the simulator.
+  - Bronze and quarantine tables partitioned by `_batch_id` so a re-run overwrites its batch.
 
-### Still to do
-- Bronze schemas for all 9 files (rename `product_name_lenght` → `product_name_length`).
-- Reason-code catalogue (`ORPHAN_REFERENCE`, `BUSINESS_RULE_*`, plus the hard rules from profiling §7); hard vs warn per rule.
-- Source of `effective_ts` for seller/product changes in the replay feed.
-- How `batch_id` is carried from raw to gold.
+## Next — Day 5: AWS foundation
+- Terraform: S3 buckets, IAM roles, Glue databases (`bronze`, `silver`, `gold`, `audit`), Athena workgroup, budget alert.
 
 ## Open questions / verify
+- Re-running an old batch after a later batch replaced the same key in silver (needs version history in silver?). Decide by Day 13.
+- verify: Glue reads 99,224 reviews rows (multiLine, escape `"`); translation header BOM.
+- verify: no money value has more than 2 decimals (decimal(10,2) rounds silently).
+- verify: Glue 5.0 Spark timestamp → Iceberg type, and how Athena reads it.
+- verify: `reconciliation.sql` in real Athena (only tested in DuckDB).
 - verify: does Iceberg MERGE on Glue support multiple conditional WHEN MATCHED clauses?
 - verify: Athena Iceberg month-partition syntax.
