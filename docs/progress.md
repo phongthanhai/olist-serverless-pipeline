@@ -43,10 +43,11 @@ _Last updated: 2026-12-01_
   - Reconciliation: each job logs counts to `audit.batch_row_counts` (MERGE on batch, table, layer, metric); raw count comes from the simulator.
   - Bronze and quarantine tables partitioned by `_batch_id` so a re-run overwrites its batch.
 
-### Day 5 — AWS foundation (code written, apply pending)
+### Day 5 — AWS foundation ✅
 - `infra/terraform/bootstrap/` (state bucket) and `infra/terraform/foundation/` (4 buckets, Glue/Lambda/Step Functions roles, one Glue database per layer, Athena workgroup); run guide `infra/README.md`
 - `infra/terraform/foundation/tests/`: 8 offline `terraform test` checks pass (mocked AWS provider); `tests/infra/`: repo hygiene (no account IDs, no state or tfvars tracked)
-- `infra/scripts/athena_smoke_test.sh`: the "done when" check, not run yet
+- `infra/scripts/athena_smoke_test.sh`: the "done when" check passed on 2026-12-03 (empty Iceberg table → count 0, one insert → count 1, dropped and cleaned up)
+- Applied: both stacks, `us-east-1`; provider lock files committed
 - `day05_foundation/day5_takeaways.md`
 - Decisions:
   - Silver history: append-only (key, version), insert-if-absent; current table derived from it.
@@ -57,11 +58,11 @@ _Last updated: 2026-12-01_
   - Shared sandbox account: `us-east-1`; buckets, databases, roles and workgroup prefixed with my username (`name_prefix` in gitignored tfvars); no AWS Budget (billing denied). Lake Formation defaults leave new databases on IAM-only access, so no grants are needed (checked).
 - Verified (docs): Glue 5.0 = Spark 3.5.4 / Iceberg 1.7.1; DynamicFrame `escaper` vs Spark `escape`; string → decimal cast rounds silently, overflow → NULL; Spark `TimestampType` → Iceberg `timestamptz`, `TIMESTAMP_NTZ` → `timestamp`; Iceberg Spark MERGE allows several conditional WHEN MATCHED clauses; Athena Iceberg `month()` partition transform.
 
-## Next — finish Day 5, then Day 6: bronze job v1 (orders)
-- Apply both stacks and run the Athena smoke test.
+## Next — Day 6: bronze job v1 (orders)
 - Day 6: read raw orders with an explicit schema (PERMISSIVE, corrupt-record column), cast, quarantine, audit columns, write Iceberg.
 
 ## Open questions / verify
+- verify on Day 6: a Glue `TIMESTAMP_NTZ` column reads in Athena as the same `timestamp(6)` the smoke test showed for an Athena-created Iceberg `timestamp`.
 - SNS isn't available in my account: failure alerts need another route (Day 22).
 - verify: Terraform with `aws login` credentials.
 - Batches processed out of batch order: a later batch was judged without the late one. Decide with the watermark (Day 23).
