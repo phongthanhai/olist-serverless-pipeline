@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+name_prefix = "myusername" # my IAM username, lowercase
+# region    = "us-east-1"
