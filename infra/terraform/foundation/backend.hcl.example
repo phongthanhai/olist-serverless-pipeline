@@ -1,0 +1,6 @@
+# Copy to backend.hcl (gitignored). The bootstrap stack prints this as `terraform output -raw backend_hcl`.
+bucket       = "myusername-olist-tfstate-xxxxxxxx"
+key          = "foundation/terraform.tfstate"
+region       = "us-east-1"
+use_lockfile = true
+encrypt      = true

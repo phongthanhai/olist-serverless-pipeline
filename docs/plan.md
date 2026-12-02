@@ -43,6 +43,9 @@ Duplicates and stale updates aren't deleted either. They go to quarantine with a
 - Glue PySpark for bronze and silver; Glue or Athena SQL MERGE for gold.
 - Simulator: one run = one Olist day. Replay 2017-09 to 2017-11 first (16,460 orders), extend later.
 - Terraform for infrastructure (decided Day 4).
+- Silver keeps an append-only history table per versioned table, keyed (key, version), insert-if-absent; the current table is derived from it (decided Day 5).
+- **Stale, exactly:** a row of batch B with key k and version v is `STALE_RECORD` when silver already holds a strictly greater version of k from a batch at or before B *in batch order* (`_batch_id`), or the same batch has a greater version of k. Batch order, never processing time, so re-runs give the same verdict. Equal version is `DUPLICATE_KEY` (same content) or `KEY_CONFLICT` (different content). Full reasoning in [day05_foundation/day5_takeaways.md](day05_foundation/day5_takeaways.md) (decided Day 5).
+- Sellers and products: when two versions have the same `_effective_ts` (NULL on the initial load), the later batch wins (decided Day 5).
 
 ## Week 1: design, foundation, raw → bronze
 
@@ -76,11 +79,13 @@ By Day 7 I want a written design and a bronze layer that never loses a row.
 - **What I want to learn:** where audit columns come from and how they keep re-runs idempotent; what makes a record stale.
 - **Where it is:** [../contracts/](../contracts/), notes in [day04_contracts/](day04_contracts/)
 
-### Day 5: AWS foundation
+### Day 5: AWS foundation (code written, apply pending)
 - **Why:** everything after this needs buckets, roles and databases.
-- **Tasks:** with Terraform: S3 buckets and prefixes; IAM roles for Glue, Lambda and Step Functions; Glue databases (`bronze`, `silver`, `gold`, `audit`); Athena workgroup with a results bucket; an AWS Budget alert.
+- **Tasks:** with Terraform: S3 buckets and prefixes; IAM roles for Glue, Lambda and Step Functions; Glue databases (`bronze`, `silver`, `gold`, `audit`); Athena workgroup with a results bucket; an AWS Budget alert (dropped: my account doesn't allow budgets).
 - **Done when:** Athena can query an empty test table.
 - **What I want to learn:** Terraform basics and remote state; least-privilege IAM for Glue.
+- **Where it is:** [../infra/](../infra/), notes in [day05_foundation/](day05_foundation/)
+- **Changed from the first version:** runs in a shared sandbox account: `us-east-1` only, every name prefixed with my username, no budget; 4 buckets (raw, lake, athena-results, artifacts); the Lambda and Step Functions roles start with logging only or nothing, and get permissions on Day 9 and Day 22.
 
 ### Day 6: bronze job v1 (orders only)
 - **Why:** get one table right before generalising.
@@ -122,7 +127,7 @@ By Day 14 data should arrive on a schedule with realistic mess, and silver shoul
 - **Settled on Day 4:** silver keeps the 719,317 geolocation rows that aren't exact copies; the one-row-per-zip lookup is a separate aggregate (`silver.geolocation_zip`), so they need no reason code.
 
 ### Day 13: silver v2
-- **Tasks:** business rules (price > 0, freight ≥ 0, delivered ≥ purchase, valid status values, review score 1–5) → `BUSINESS_RULE_*`; upsert with Iceberg MERGE on natural key + version timestamp; an incoming update older than the stored row → stale-update quarantine.
+- **Tasks:** business rules (price > 0, freight ≥ 0, delivered ≥ purchase, valid status values, review score 1–5) → `BUSINESS_RULE_*`; append-only history table per versioned table (insert-if-absent on key + version); current table MERGEd from history; `STALE_RECORD` judged against history from batches at or before the current one in batch order.
 - **Done when:** out-of-order test updates are caught as stale.
 - **What I want to learn:** MERGE semantics in Iceberg and how to pick a version timestamp when Olist has no `updated_at`.
 
@@ -168,11 +173,11 @@ By Day 21 the star schema should stay correct even when data arrives late, early
 By Day 30 the pipeline should run unattended, and a test suite should show it's correct and safe to re-run.
 
 ### Day 22: Step Functions
-- **Tasks:** bronze (Map over tables) → silver → DQ gate → gold dims → gold facts → reconciliation. Retries with backoff, Catch → SNS. Pass `batch_id` through every step.
+- **Tasks:** bronze (Map over tables) → silver → DQ gate → gold dims → gold facts → reconciliation. Retries with backoff, Catch → failure alert (SNS isn't available in my account; pick another route). Pass `batch_id` through every step.
 - **Done when:** one end-to-end run succeeds.
 
 ### Day 23: run unattended
-- **Tasks:** an EventBridge rule triggers the state machine after each simulator run; a watermark table so each run picks up only new batches. Run 20+ simulated days.
+- **Tasks:** an EventBridge rule triggers the state machine after each simulator run; a watermark table so each run picks up only new batches, in batch order (a late batch means re-running it and every later batch, see Day 5 notes). Run 20+ simulated days.
 - **Done when:** 20 days processed with no manual step.
 
 ### Day 24: reconciliation suite
@@ -237,5 +242,10 @@ Each test has a fixed input and an expected end state, and only an exact match p
 | Reason codes per row | one `reason_code` | `reason_codes` array with every failing code, severity quarantine or warn | A row failing several rules shouldn't hide the others (Day 4) |
 | Geolocation one row per zip | dedup in silver | separate aggregate table | Collapsing would drop 719,317 non-duplicate rows (Day 4) |
 | SCD version for sellers and products | not defined | simulator column `_effective_ts` | Olist has no change timestamp (Day 4) |
+| Silver upsert | MERGE into one current table | append-only history (key, version) + current table derived from it | Re-running an old batch after a newer one changed its verdict (Day 5) |
+| Stale record | older than the stored row | strictly older than a version from a batch at or before it, in batch order | Comparing with "whatever is stored now" isn't idempotent (Day 5) |
+| Sellers/products version ties | `KEY_CONFLICT` | later batch wins | `_effective_ts` is NULL on the initial load (Day 5) |
+| AWS account | one I control | shared sandbox: `us-east-1`, names prefixed with my username, no budgets, no SNS | That's the account I have access to (Day 5) |
+| Glue database names | `bronze`, `silver`, `gold`, `audit` | `<username>_olist_<layer>`; contracts keep logical names | The account is shared (Day 5) |
 
 The plan file I started from also had my review assistant's instructions. They're in [review_assistant_setup.md](review_assistant_setup.md).

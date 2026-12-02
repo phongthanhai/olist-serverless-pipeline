@@ -9,11 +9,12 @@
       "1. clean: apply the cleaning steps",
       "2. row rules: accepted_values and rules; collect every failing code",
       "3. orphans: ORPHAN_REFERENCE (warn) against the parent silver table plus parent rows in the same batch",
-      "4. keys: among rows with no quarantine code, compare with the same batch and with silver: DUPLICATE_KEY, KEY_CONFLICT, STALE_RECORD",
+      "4. keys: among rows with no quarantine code, compare with the same batch and with stored rows from batches at or before it in batch order: DUPLICATE_KEY, KEY_CONFLICT, STALE_RECORD",
       "5. split: any quarantine-severity code -> silver.quarantine with all codes; otherwise MERGE into the silver table with _warn_codes",
       "6. log counts to audit.batch_row_counts"
     ],
-    "idempotency": "Re-running a batch overwrites its quarantine partition (source_table, _batch_id), and the MERGE on the dedup key finds the batch's own rows already stored with the same content and version, so it changes nothing. Key checks compare only against stored rows from earlier batches (_batch_id lower than the batch being processed), so a re-run never quarantines its own rows as DUPLICATE_KEY and a late batch is judged the same way every time. Still open: if a later batch has already replaced a key's row in silver, re-running the older batch cannot see the version it originally replaced. That needs version history in silver (decide by Day 13).",
+    "idempotency": "Each table with a version keeps an append-only history table (silver.<table>_history) keyed (dedup_key, version), written insert-if-absent; the current table holds the highest version per key and is MERGEd from the history rows of the batch. Immutable tables need no history table: their rows are never replaced, so the current table is its own history. Key checks compare a batch only with stored rows from batches at or before it in batch order (see stale), so a batch sees the same rows on every run: an immediate re-run and a re-run of an old batch after a newer batch replaced the key give the same codes and counts as the first run. Re-running a batch also overwrites its quarantine partition (source_table, _batch_id) and its counts in audit.batch_row_counts. Requires _batch_id values that sort in batch order (format decided on Day 8). Batches must be processed in batch order: a batch processed after a later one is judged correctly itself, but the later batch was judged without it (still open, decide with the watermark on Day 23). Decided 2026-12-01; built on Day 13.",
+    "stale": "A row of batch B with key k and version v is STALE_RECORD when silver already holds a version of k that is strictly greater than v and came from a batch at or before B in batch order (_batch_id <= B), or when another row of k in batch B itself has a greater version. Batch order, never processing time: a re-run of B happens after later batches were processed, and they must not count. Equal version is not stale: same content -> DUPLICATE_KEY, different content -> KEY_CONFLICT. Only accepted rows (in history or the current table) define stored versions; quarantined rows never do. Two versions of one key in the same batch: the greater one is accepted, the older one is STALE_RECORD.",
     "orphans": "NULL is not an orphan: a blank reference becomes the -1 Unknown member in gold. Orphan checks only produce warnings."
   },
   "cleaning": {
@@ -317,6 +318,8 @@
         "product_id"
       ],
       "version": "coalesce(_effective_ts, TIMESTAMP '1900-01-01 00:00:00')",
+      "version_tie_breaker": "_batch_id",
+      "version_notes": "_effective_ts is NULL on the initial load. When two versions have the same _effective_ts (both NULL included), the later batch wins.",
       "partition_spec": [],
       "accepted_values": [],
       "rules": [
@@ -343,6 +346,8 @@
         "seller_id"
       ],
       "version": "coalesce(_effective_ts, TIMESTAMP '1900-01-01 00:00:00')",
+      "version_tie_breaker": "_batch_id",
+      "version_notes": "_effective_ts is NULL on the initial load. When two versions have the same _effective_ts (both NULL included), the later batch wins.",
       "partition_spec": [],
       "accepted_values": [],
       "rules": [],
