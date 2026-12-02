@@ -43,14 +43,31 @@ _Last updated: 2026-12-01_
   - Reconciliation: each job logs counts to `audit.batch_row_counts` (MERGE on batch, table, layer, metric); raw count comes from the simulator.
   - Bronze and quarantine tables partitioned by `_batch_id` so a re-run overwrites its batch.
 
-## Next — Day 5: AWS foundation
-- Terraform: S3 buckets, IAM roles, Glue databases (`bronze`, `silver`, `gold`, `audit`), Athena workgroup, budget alert.
+### Day 5 — AWS foundation (code written, apply pending)
+- `infra/terraform/bootstrap/` (state bucket) and `infra/terraform/foundation/` (4 buckets, Glue/Lambda/Step Functions roles, one Glue database per layer, Athena workgroup); run guide `infra/README.md`
+- `infra/terraform/foundation/tests/`: 8 offline `terraform test` checks pass (mocked AWS provider); `tests/infra/`: repo hygiene (no account IDs, no state or tfvars tracked)
+- `infra/scripts/athena_smoke_test.sh`: the "done when" check, not run yet
+- `day05_foundation/day5_takeaways.md`
+- Decisions:
+  - Silver history: append-only (key, version), insert-if-absent; current table derived from it.
+  - `STALE_RECORD`: strictly greater version of the key from a batch at or before B in batch order, or a greater version in the same batch. Written into `rules.json` (`conventions.stale`) and `reason_codes.json`.
+  - Sellers/products: equal `_effective_ts` → later batch wins (`version_tie_breaker = _batch_id`).
+  - Raw bucket versioned, deletes denied; lake not versioned (Iceberg snapshots); SSE-S3 everywhere; random bucket suffix instead of account ID.
+  - Lambda and Step Functions roles get permissions on Day 9 and Day 22, not today.
+  - Shared sandbox account: `us-east-1`; buckets, databases, roles and workgroup prefixed with my username (`name_prefix` in gitignored tfvars); no AWS Budget (billing denied). Lake Formation defaults leave new databases on IAM-only access, so no grants are needed (checked).
+- Verified (docs): Glue 5.0 = Spark 3.5.4 / Iceberg 1.7.1; DynamicFrame `escaper` vs Spark `escape`; string → decimal cast rounds silently, overflow → NULL; Spark `TimestampType` → Iceberg `timestamptz`, `TIMESTAMP_NTZ` → `timestamp`; Iceberg Spark MERGE allows several conditional WHEN MATCHED clauses; Athena Iceberg `month()` partition transform.
+
+## Next — finish Day 5, then Day 6: bronze job v1 (orders)
+- Apply both stacks and run the Athena smoke test.
+- Day 6: read raw orders with an explicit schema (PERMISSIVE, corrupt-record column), cast, quarantine, audit columns, write Iceberg.
 
 ## Open questions / verify
-- Re-running an old batch after a later batch replaced the same key in silver (needs version history in silver?). Decide by Day 13.
-- verify: Glue reads 99,224 reviews rows (multiLine, escape `"`); translation header BOM.
-- verify: no money value has more than 2 decimals (decimal(10,2) rounds silently).
-- verify: Glue 5.0 Spark timestamp → Iceberg type, and how Athena reads it.
+- SNS isn't available in my account: failure alerts need another route (Day 22).
+- verify: Terraform with `aws login` credentials.
+- Batches processed out of batch order: a later batch was judged without the late one. Decide with the watermark (Day 23).
+- Backfilled (key, version) already in history from a later batch with different content. Decide with the point above.
+- verify: Glue reads 99,224 reviews rows (`multiLine`, `escape` `"`); translation header BOM (probably harmless with `enforceSchema=true`).
+- verify: no money value has more than 2 decimals (the cast rounds silently).
+- verify: does Glue 5.0 still need `spark.sql.iceberg.handle-timestamp-without-timezone` with `TIMESTAMP_NTZ`? And pick an explicit type for `_ingested_at` (`current_timestamp()` is zoned).
 - verify: `reconciliation.sql` in real Athena (only tested in DuckDB).
-- verify: does Iceberg MERGE on Glue support multiple conditional WHEN MATCHED clauses?
-- verify: Athena Iceberg month-partition syntax.
+- verify: multiple conditional WHEN MATCHED in a real Glue 5.0 run (documented, not yet run).
