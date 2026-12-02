@@ -4,7 +4,7 @@ The Terraform is in [`infra/terraform/`](../../infra/terraform/) with a run guid
 
 The day started with a review of the Day 4 idempotency question, which turned into the most important note of the day, so it comes first after the summary.
 
-Status: the code passes `terraform validate` and 8 offline `terraform test` checks. I haven't applied it to my AWS account yet, so the "done when" (Athena queries an empty test table) is still open.
+Status: done. The code passes `terraform validate` and 8 offline `terraform test` checks, both stacks are applied in `us-east-1`, and the smoke test passed: Athena queried an empty Iceberg table (count 0), inserted one row (count 1), then dropped it.
 
 ## What to remember
 
@@ -128,6 +128,8 @@ From my verification pass and the review:
 - Spark's default `TimestampType` becomes Iceberg `timestamptz`. Olist times have no zone, so I'll use `TIMESTAMP_NTZ`, which becomes Iceberg `timestamp`.
 - Iceberg's Spark MERGE accepts several `WHEN MATCHED AND <condition>` clauses, evaluated in order. A matched row that fits no condition stays unchanged; in copy-on-write its data file still gets rewritten, so that's a cost question, not a correctness one.
 
+- Athena reads an Iceberg `timestamp` column as `timestamp(6)`: no time zone, microsecond precision. `decimal(10,2)` stays `decimal(10,2)`. (From the smoke test, on a table Athena created.)
+
 ## Still open
 
 - Failure alerts without SNS (Day 22). One option: a failure log table plus CloudWatch alarms I check in the console.
@@ -135,9 +137,9 @@ From my verification pass and the review:
 - Ask the trainer whether my own (idle, free) Athena workgroup is fine.
 - Day 6 Glue jobs: 2 DPU, 30-minute timeout, at most 1 retry, and logs kept 7 days. Default Glue log groups are shared, so I'll need my own log group with retention.
 
-- Apply both stacks and run `infra/scripts/athena_smoke_test.sh` (the Day 5 "done when"). It also prints how Athena types an Iceberg `timestamp` and `decimal(10,2)` column.
 - Batches processed out of batch order (see "What it does not fix"). Decide with the watermark on Day 23.
 - A backfilled batch whose (key, version) is already in history from a *later* batch with different content: insert-if-absent keeps the later row. Settle together with the point above.
+- verify on Day 6: a column Glue writes as `TIMESTAMP_NTZ` shows up in Athena as the same `timestamp(6)`.
 - verify: whether Glue 5.0 still needs `spark.sql.iceberg.handle-timestamp-without-timezone` when the column is `TIMESTAMP_NTZ`.
 - `current_timestamp()` returns a zoned timestamp, so `_ingested_at` needs an explicit type decision before Day 6.
 - verify: BOM on the real translation file. With an explicit schema and `enforceSchema=true` Spark skips the header and never reads its names, so it's probably harmless.

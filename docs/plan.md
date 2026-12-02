@@ -79,7 +79,7 @@ By Day 7 I want a written design and a bronze layer that never loses a row.
 - **What I want to learn:** where audit columns come from and how they keep re-runs idempotent; what makes a record stale.
 - **Where it is:** [../contracts/](../contracts/), notes in [day04_contracts/](day04_contracts/)
 
-### Day 5: AWS foundation (code written, apply pending)
+### Day 5: AWS foundation (done)
 - **Why:** everything after this needs buckets, roles and databases.
 - **Tasks:** with Terraform: S3 buckets and prefixes; IAM roles for Glue, Lambda and Step Functions; Glue databases (`bronze`, `silver`, `gold`, `audit`); Athena workgroup with a results bucket; an AWS Budget alert (dropped: my account doesn't allow budgets).
 - **Done when:** Athena can query an empty test table.

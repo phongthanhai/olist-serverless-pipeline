@@ -6,7 +6,7 @@ I'm following a 30-day plan at about 2–3 hours a day. The repo is meant to sho
 
 ## Where I am
 
-Day 5 of 30. Design and contracts are done, and the Terraform for the AWS foundation is written and tested offline. I haven't applied it to AWS or written pipeline code yet.
+Day 5 of 30. Design and contracts are done, and the AWS foundation (S3, IAM roles, Glue databases, Athena workgroup) is built with Terraform. No pipeline code yet.
 
 | Day | What | Status |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Day 5 of 30. Design and contracts are done, and the Terraform for the AWS founda
 | 2 | Source ERD and bus matrix | Done |
 | 3 | Gold model: dims, facts, SCD2, special members | Done (star diagram still to draw) |
 | 4 | Layer contracts: schemas, reason codes, silver rules, reconciliation | Done |
-| 5 | AWS foundation with Terraform | Code written, apply pending |
+| 5 | AWS foundation with Terraform | Done |
 
 Details are in [docs/progress.md](docs/progress.md), and the full roadmap is in [docs/plan.md](docs/plan.md).
 
